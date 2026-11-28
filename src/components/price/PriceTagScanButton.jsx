@@ -18,6 +18,11 @@ async function resizeToJpegBase64(file) {
   return canvas.toDataURL('image/jpeg', JPEG_QUALITY).split(',')[1]
 }
 
+/** 読み取った値札の税込・税抜・特売をメモ欄の文言にする */
+export function scanNote(taxIncluded, isSale) {
+  return [taxIncluded ? '税込' : '税抜', isSale && '特売'].filter(Boolean).join('・')
+}
+
 /**
  * 値札を撮影して読み取るボタン。読み取り結果は onResult に渡し、保存は利用者の確認後に行う。
  *

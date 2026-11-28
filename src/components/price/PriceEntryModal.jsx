@@ -4,7 +4,7 @@ import { UNITS, formatPrice, formatQuantity, formatUpdatedAt, previewUnitPrice }
 import Modal from '../Modal'
 import { Icon, IconPicker } from './PriceIcon'
 import UnitFields from './UnitFields'
-import PriceTagScanButton from './PriceTagScanButton'
+import PriceTagScanButton, { scanNote } from './PriceTagScanButton'
 import styles from './Price.module.css'
 
 export const PRICE_CATEGORIES = [
@@ -26,10 +26,6 @@ function loadLastStore(stores) {
 
 function saveLastStore(store) {
   try { localStorage.setItem(LAST_STORE_KEY, store) } catch { /* 記憶できなくても入力は続けられる */ }
-}
-
-function scanNote(taxIncluded, isSale) {
-  return [taxIncluded ? '税込' : '税抜', isSale && '特売'].filter(Boolean).join('・')
 }
 
 /**

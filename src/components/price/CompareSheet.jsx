@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
 import { IconEdit, IconShopping } from '../../lib/icons'
 import {
-  formatPrice, formatQuantity, formatDiff, formatUpdatedAt, isStale,
+  UNITS, formatPrice, formatQuantity, formatDiff, formatUpdatedAt, isStale,
   unitPriceOf, previewUnitPrice,
 } from '../../lib/price'
 import AddToShoppingListModal from '../AddToShoppingListModal'
 import ConfirmDialog from '../ConfirmDialog'
 import { Icon, IconPicker } from './PriceIcon'
 import UnitFields from './UnitFields'
+import PriceTagScanButton, { scanNote } from './PriceTagScanButton'
 import styles from './Price.module.css'
 
 /**
@@ -77,6 +78,8 @@ export default function CompareSheet({
                 isBest={!!(item && comparison?.isBest(item))}
                 diff={item && comparison ? formatDiff(comparison, item) : ''}
                 defaultUnit={defaultUnit}
+                // 店舗を選び間違えた価格を、まだ価格のない店舗へ付け替えられるようにする
+                storeOptions={item ? [store, ...unregistered] : null}
                 product={product}
                 onUpsert={onUpsert}
                 onDeleteItem={onDeleteItem}
@@ -135,17 +138,21 @@ export default function CompareSheet({
 }
 
 // ── 比較シートの各行 ──────────────────────────────────────
-function CompareRow({ store, item, isBest, diff, defaultUnit, product, onUpsert, onDeleteItem }) {
+function CompareRow({ store, item, isBest, diff, defaultUnit, storeOptions, product, onUpsert, onDeleteItem }) {
   const [editing, setEditing] = useState(false)
+  const [editStore, setEditStore] = useState(store)
   const [price, setPrice] = useState('')
   const [quantity, setQuantity] = useState('')
   const [unit, setUnit] = useState(defaultUnit)
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [scannedPrices, setScannedPrices] = useState(null)
   const priceRef = useRef()
 
   function startEdit() {
+    setEditStore(store)
+    setScannedPrices(null)
     setPrice(item?.price ?? '')
     setQuantity(item?.quantity ?? '')
     setUnit(item?.unit ?? defaultUnit)
@@ -155,12 +162,37 @@ function CompareRow({ store, item, isBest, diff, defaultUnit, product, onUpsert,
     setTimeout(() => priceRef.current?.select?.() || priceRef.current?.focus(), 0)
   }
 
+  function handleScanResult(r) {
+    const scannedPrice = r.priceTaxIncluded ?? r.priceTaxExcluded
+    if (scannedPrice != null) {
+      setPrice(String(scannedPrice))
+      setNote(scanNote(r.priceTaxIncluded != null, r.isSale))
+    }
+    if (r.quantity != null && UNITS.some(u => u.value === r.unit)) {
+      setQuantity(String(r.quantity))
+      setUnit(r.unit)
+    }
+    setScannedPrices(r.priceTaxIncluded != null && r.priceTaxExcluded != null ? r : null)
+  }
+
+  function selectScannedPrice(taxIncluded) {
+    setPrice(String(taxIncluded ? scannedPrices.priceTaxIncluded : scannedPrices.priceTaxExcluded))
+    setNote(scanNote(taxIncluded, scannedPrices.isSale))
+  }
+
   async function save() {
     if (price === '' || price === null) { cancel(); return }
     setSaving(true)
-    const err = await onUpsert({ storeName: store, productName: product, price, note, quantity, unit })
+    const moving = item && editStore !== store
+    const err = await onUpsert({
+      storeName: editStore, productName: product, price, note, quantity, unit,
+      ...(moving && { itemId: item.id }),
+    })
     setSaving(false)
-    if (err) { setError('保存に失敗しました'); return }
+    if (err) {
+      setError(err.code === '23505' ? `${editStore}にはすでにこの商品の価格があります` : '保存に失敗しました')
+      return
+    }
     setEditing(false)
   }
 
@@ -175,8 +207,20 @@ function CompareRow({ store, item, isBest, diff, defaultUnit, product, onUpsert,
     const preview = previewUnitPrice(price, quantity, unit)
     return (
       <li className={`${styles.compareRow} ${styles.compareRowEditing}`}>
-        <span className={styles.compareStoreName}>{store}</span>
+        {storeOptions && storeOptions.length > 1 ? (
+          <select
+            className={styles.compareNoteInput}
+            value={editStore}
+            onChange={e => setEditStore(e.target.value)}
+            aria-label="店舗"
+          >
+            {storeOptions.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        ) : (
+          <span className={styles.compareStoreName}>{store}</span>
+        )}
         <div className={styles.compareEditArea}>
+          <PriceTagScanButton productNames={[product]} onResult={handleScanResult} />
           <input
             ref={priceRef}
             className={styles.compareInput}
@@ -190,6 +234,24 @@ function CompareRow({ store, item, isBest, diff, defaultUnit, product, onUpsert,
             step="0.01"
             aria-label="価格（円）"
           />
+          {scannedPrices && (
+            <div className={styles.categoryBtns} role="radiogroup" aria-label="税込・税抜">
+              {[true, false].map(taxIncluded => {
+                const value = taxIncluded ? scannedPrices.priceTaxIncluded : scannedPrices.priceTaxExcluded
+                const active = Number(price) === value
+                return (
+                  <button
+                    key={String(taxIncluded)}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`${styles.categoryBtn} ${active ? styles.categoryBtnActive : ''}`}
+                    onClick={() => selectScannedPrice(taxIncluded)}
+                  >{taxIncluded ? '税込' : '税抜'} ¥{formatPrice(value)}</button>
+                )
+              })}
+            </div>
+          )}
           <UnitFields
             compact
             quantity={quantity}
