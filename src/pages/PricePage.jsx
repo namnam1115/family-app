@@ -25,17 +25,33 @@ const SORT_OPTIONS = [
   { value: 'recent', label: '更新が新しい順' },
 ]
 
+// 表示形式・並び順は開くたびに選び直さなくて済むよう端末に記憶する
+const VIEW_KEY = 'price:view'
+const SORT_KEY = 'price:sort'
+
+function loadPref(key, allowed, fallback) {
+  try {
+    const saved = localStorage.getItem(key)
+    if (allowed.includes(saved)) return saved
+  } catch { /* 取得できなければ既定値 */ }
+  return fallback
+}
+
+function savePref(key, value) {
+  try { localStorage.setItem(key, value) } catch { /* 記憶できなくても表示は切り替わる */ }
+}
+
 export default function PricePage() {
   const { familyMember } = useAuth()
   const navigate = useNavigate()
-  const [view, setView] = useState('list') // 'list' | 'grid'
+  const [view, setView] = useState(() => loadPref(VIEW_KEY, ['list', 'grid'], 'list'))
   const [selectedProduct, setSelectedProduct] = useState(null)
   // null: 閉じている / 文字列: その商品名を初期値に価格追加モーダルを開く
   const [entryProduct, setEntryProduct] = useState(null)
   const [showStoreModal, setShowStoreModal] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [storeFilter, setStoreFilter] = useState('')
-  const [sortKey, setSortKey] = useState('name')
+  const [sortKey, setSortKey] = useState(() => loadPref(SORT_KEY, SORT_OPTIONS.map(o => o.value), 'name'))
   const [searchQuery, setSearchQuery] = useState('')
 
   const {
@@ -200,7 +216,11 @@ export default function PricePage() {
           {products.length > 0 && (
             <button
               className={`${styles.viewToggleBtn} ${view === 'grid' ? styles.viewToggleActive : ''}`}
-              onClick={() => setView(v => v === 'list' ? 'grid' : 'list')}
+              onClick={() => {
+                const next = view === 'list' ? 'grid' : 'list'
+                setView(next)
+                savePref(VIEW_KEY, next)
+              }}
               title={view === 'list' ? '一覧表で見る' : 'リストで見る'}
             >
               {view === 'list' ? <><IconChart /> 一覧</> : <><IconList /> リスト</>}
@@ -208,13 +228,6 @@ export default function PricePage() {
           )}
           <button className={styles.storeBtn} onClick={() => setShowStoreModal(true)} title="店舗管理">
             <IconShop /> <span className={styles.storeBtnLabel}>店舗</span>
-          </button>
-          <button
-            className={styles.addBtn}
-            onClick={() => setEntryProduct('')}
-            disabled={stores.length === 0}
-          >
-            ＋ 追加
           </button>
         </div>
       </header>
@@ -263,7 +276,7 @@ export default function PricePage() {
             <select
               className={styles.filterSelect}
               value={sortKey}
-              onChange={e => setSortKey(e.target.value)}
+              onChange={e => { setSortKey(e.target.value); savePref(SORT_KEY, e.target.value) }}
               aria-label="並び替え"
             >
               {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -272,6 +285,7 @@ export default function PricePage() {
         </div>
       )}
 
+      <div className={styles.mainArea}>
       <main className={styles.main}>
         {loading ? (
           <LoadingSpinner inline />
@@ -289,7 +303,7 @@ export default function PricePage() {
           <div className={styles.empty}>
             <span className={styles.emptyIcon}><IconPrice /></span>
             <p>価格データがありません</p>
-            <p className={styles.emptyDesc}>「＋ 追加」から商品と価格を登録しましょう</p>
+            <p className={styles.emptyDesc}>商品と価格を登録しましょう</p>
             <button className={styles.emptyBtn} onClick={() => setEntryProduct('')}>
               価格を追加する
             </button>
@@ -326,6 +340,17 @@ export default function PricePage() {
           />
         )}
       </main>
+      {/* 店頭で片手でも押せるよう、追加ボタンは親指の届く右下に置く。
+          検索で 1 商品に絞れているときは、その商品の価格更新として開く */}
+      {stores.length > 0 && allProducts.length > 0 && (
+        <button
+          className={styles.addFab}
+          onClick={() => setEntryProduct(query && products.length === 1 ? products[0] : '')}
+        >
+          ＋ 価格を追加
+        </button>
+      )}
+      </div>
 
       {selectedProduct && rowsByProduct[selectedProduct] && (
         <CompareSheet
@@ -407,6 +432,9 @@ function ProductListView({ products, comparisons, rowsByProduct, productIcon, st
               {storeRow ? (
                 <div className={styles.bestInfo}>
                   <span className={storeIsBest ? styles.bestPrice : styles.otherPrice}>¥{formatPrice(storeRow.price)}</span>
+                  {comparison.byUnit && (
+                    <span className={styles.bestUnit}>{comparison.unitShort} ¥{formatPrice(comparison.scoreOf(storeRow))}</span>
+                  )}
                   {storeIsBest ? (
                     <span className={styles.bestTag}>最安</span>
                   ) : (
@@ -419,6 +447,9 @@ function ProductListView({ products, comparisons, rowsByProduct, productIcon, st
               ) : best ? (
                 <div className={styles.bestInfo}>
                   <span className={styles.bestPrice}>¥{formatPrice(best.price)}</span>
+                  {comparison.byUnit && (
+                    <span className={styles.bestUnit}>{comparison.unitShort} ¥{formatPrice(comparison.bestScore)}</span>
+                  )}
                   <span className={styles.bestStore}>{best.store_name}</span>
                 </div>
               ) : (

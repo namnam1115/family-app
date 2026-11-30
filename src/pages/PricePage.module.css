@@ -259,34 +259,51 @@
   font-size: 0.8rem;
 }
 
-.addBtn {
-  margin-left: auto;
-  padding: 0.4rem 1rem;
-  background: var(--grad-primary);
-  color: white;
-  border: none;
-  border-radius: var(--radius-full);
-  font-size: 0.875rem;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: all 0.2s ease;
-  touch-action: manipulation;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 30%, transparent);
-}
-
-.addBtn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 40%, transparent);
-}
-
-.addBtn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
-
 /* ── メイン ── */
+.mainArea {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
 .main {
   flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 1rem 1rem 0;
+  /* 右下の追加ボタンに最後の行が隠れないよう余白を取る */
+  padding: 1rem 1rem 4.5rem;
+}
+
+.addFab {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.875rem;
+  z-index: 10;
+  min-height: 48px;
+  padding: 0 1.25rem;
+  background: var(--grad-primary);
+  color: white;
+  border: none;
+  border-radius: var(--radius-full);
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+  touch-action: manipulation;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--primary) 40%, transparent);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.addFab:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .addFab {
+    right: max(1rem, calc((100% - var(--max-w)) / 2 + 1rem));
+  }
 }
 
 .hint {
@@ -479,6 +496,13 @@
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--accent);
+  white-space: nowrap;
+}
+
+.bestUnit {
+  font-size: 0.7rem;
+  color: var(--gray-500);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -805,7 +829,6 @@
 .backBtn,
 .viewToggleBtn,
 .storeBtn,
-.addBtn,
 .searchInput,
 .chip {
   position: relative;
@@ -823,7 +846,6 @@
 
 .viewToggleBtn::after,
 .storeBtn::after,
-.addBtn::after,
 .searchInput::after,
 .chip::after {
   content: '';
