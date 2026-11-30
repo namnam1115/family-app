@@ -50,7 +50,7 @@
   font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 700;
-  background: var(--grad-primary);
+  background: var(--grad-text);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;

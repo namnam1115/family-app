@@ -154,7 +154,7 @@ export default function InventoryPage() {
     <div className={styles.page}>
       <header className={styles.header}>
         <button className={styles.backBtn} onClick={() => navigate('/')} aria-label="ホームへ戻る"><BsHouseFill /></button>
-        <span className={styles.title}><IconInventory className={styles.titleIcon} /> 在庫管理</span>
+        <h1 className={styles.title}><IconInventory className={styles.titleIcon} /> 在庫管理</h1>
         <button className={styles.addBtn} onClick={() => { setEditingItem(null); setShowModal(true) }}>＋ 追加</button>
       </header>
 
