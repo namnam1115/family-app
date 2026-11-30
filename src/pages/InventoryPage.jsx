@@ -223,6 +223,17 @@ export default function InventoryPage() {
           <LoadingSpinner inline />
         ) : loadError ? (
           <ErrorNotice onRetry={fetchItems} />
+        ) : filtered.length === 0 && items.length > 0 ? (
+          <div className={styles.empty}>
+            <span className={styles.emptyIcon}><IconInventory /></span>
+            <p>条件に合う品目がありません</p>
+            <button
+              className={styles.emptyAddBtn}
+              onClick={() => { setSearch(''); setStatusFilter('all'); setCategoryFilter('all') }}
+            >
+              絞り込みを解除
+            </button>
+          </div>
         ) : filtered.length === 0 ? (
           <div className={styles.empty}>
             <span className={styles.emptyIcon}><IconInventory /></span>

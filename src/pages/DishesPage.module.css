@@ -871,3 +871,14 @@
     font-size: 0.95rem;
   }
 }
+
+.errorMsg {
+  font-size: 0.82rem;
+  color: var(--danger);
+}
+
+/* 独自の「×」クリアボタンがあるため、ブラウザ標準のクリアボタンは出さない（二重表示になる） */
+.searchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}

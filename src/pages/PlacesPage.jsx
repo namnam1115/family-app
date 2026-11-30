@@ -365,7 +365,7 @@ export default function PlacesPage() {
             onChange={e => setSearchQuery(e.target.value)}
           />
           {searchQuery && (
-            <button className={styles.searchClear} onClick={() => setSearchQuery('')} aria-label="クリア">×</button>
+            <button className={styles.searchClear} onClick={() => setSearchQuery('')} aria-label="検索をクリア">×</button>
           )}
         </div>
         <button

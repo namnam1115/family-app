@@ -867,3 +867,9 @@
     font-size: 0.95rem;
   }
 }
+
+/* 独自の「×」クリアボタンがあるため、ブラウザ標準のクリアボタンは出さない（二重表示になる） */
+.searchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
