@@ -188,13 +188,14 @@
 }
 
 .categoryDeleteBtn {
-  width: 24px;
-  height: 24px;
+  width: 36px;
+  height: 36px;
+  margin: -6px -8px -6px 0;
   border-radius: 50%;
-  background: rgba(239, 68, 68, 0.1);
+  background: transparent;
   border: none;
-  color: var(--danger);
-  font-size: 0.85rem;
+  color: var(--ink-3);
+  font-size: 0.9rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -203,9 +204,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.categoryDeleteBtn:hover {
-  background: var(--danger);
-  color: var(--on-danger);
+.categoryDeleteBtn:hover,
+.categoryDeleteBtn:focus-visible {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
 }
 
 .categoryEmpty {
@@ -219,20 +221,32 @@
   list-style: none;
 }
 
+.entryList li + li {
+  border-top: 1px solid var(--gray-100);
+}
+
 .entryRow {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.7rem 1rem;
-  border-bottom: 1px solid var(--gray-100);
+  width: 100%;
+  min-height: 44px;
+  padding: 0.7rem 0.75rem 0.7rem 1rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: background 0.15s ease;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-.entryRow:last-child {
-  border-bottom: none;
+.entryChevron {
+  flex-shrink: 0;
+  color: var(--gray-300);
+  font-size: 0.75rem;
 }
 
 .entryRowShared {
