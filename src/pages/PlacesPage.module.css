@@ -367,7 +367,7 @@
 .statusTabs {
   display: flex;
   gap: 0.5rem;
-  padding: 0.25rem 1.25rem 0;
+  padding: 0.625rem 1.25rem 0;
   background: var(--glass);
   flex-shrink: 0;
 }
@@ -1213,7 +1213,7 @@
   }
 
   .statusTabs {
-    padding: 0.25rem 0.875rem 0;
+    padding: 0.5rem 0.875rem 0;
     gap: 0.375rem;
   }
 

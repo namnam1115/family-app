@@ -8,6 +8,7 @@ import FamilyInfo from '../components/FamilyInfo'
 import TodaySchedule from '../components/TodaySchedule'
 import BottomNav from '../components/BottomNav'
 import GlobalSearch from '../components/GlobalSearch'
+import ConfirmDialog from '../components/ConfirmDialog'
 import {
   IconHome, IconShopping, IconPrice, IconPlaces, IconDishes,
   IconBudget, IconSchedule, IconInventory, IconTravel, IconLoan, IconMemo, IconSearch,
@@ -18,6 +19,7 @@ export default function HomePage() {
   const { user, loading, familyMember, signInWithGoogle, signOut } = useAuth()
   const [authError, setAuthError] = useState('')
   const [showSearch, setShowSearch] = useState(false)
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
   const navigate = useNavigate()
 
   if (loading) return <LoadingSpinner />
@@ -31,6 +33,27 @@ export default function HomePage() {
       console.error(err)
     }
   }
+
+  async function handleSignOut() {
+    setConfirmSignOut(false)
+    try {
+      await signOut()
+    } catch (err) {
+      console.error('ログアウトエラー:', err)
+    }
+  }
+
+  // ヘッダーの右端にあり誤タップしやすいため、ログアウトの前に確認する
+  const signOutDialog = (
+    <ConfirmDialog
+      open={confirmSignOut}
+      title="ログアウトしますか？"
+      message="もう一度使うときは Google でログインし直します。"
+      confirmLabel="ログアウト"
+      onConfirm={handleSignOut}
+      onCancel={() => setConfirmSignOut(false)}
+    />
+  )
 
   // 未ログイン
   if (!user) {
@@ -68,11 +91,12 @@ export default function HomePage() {
           <span className={styles.titleFull}>家族プラットフォーム</span>
           <span className={styles.titleShort}>家族アプリ</span>
         </span>
-          <button className={styles.signOutBtn} onClick={signOut}>ログアウト</button>
+          <button className={styles.signOutBtn} onClick={() => setConfirmSignOut(true)}>ログアウト</button>
         </header>
         <main className={styles.main}>
           <GroupSetup />
         </main>
+        {signOutDialog}
       </div>
     )
   }
@@ -176,7 +200,7 @@ export default function HomePage() {
           aria-label="家族のデータを検索"
           title="検索"
         ><IconSearch /></button>
-        <button className={styles.signOutBtn} onClick={signOut}>ログアウト</button>
+        <button className={styles.signOutBtn} onClick={() => setConfirmSignOut(true)}>ログアウト</button>
       </header>
       <main className={styles.main}>
         <FamilyInfo />
@@ -204,6 +228,7 @@ export default function HomePage() {
         />
       )}
 
+      {signOutDialog}
       <BottomNav />
     </div>
   )
