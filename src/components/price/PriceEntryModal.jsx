@@ -28,6 +28,12 @@ function saveLastStore(store) {
   try { localStorage.setItem(LAST_STORE_KEY, store) } catch { /* 記憶できなくても入力は続けられる */ }
 }
 
+/** その店の登録済みの内容量を持つ行、なければ他店で内容量を持つ行 */
+function findSizedRow(rowsByProduct, product, store) {
+  const rows = rowsByProduct[product] ?? {}
+  return [rows[store], ...Object.values(rows)].find(r => Number(r?.quantity) > 0 && r.unit) ?? null
+}
+
 /**
  * 価格の追加・更新モーダル。
  * 既存商品を選ぶとカテゴリ・アイコン・単位を引き継ぎ、他店の登録済み価格を参考表示する。
@@ -42,12 +48,13 @@ export default function PriceEntryModal({
   onSubmit, onClose,
 }) {
   const [storeName, setStoreName] = useState(() => loadLastStore(stores))
+  const [initialSized] = useState(() => findSizedRow(rowsByProduct, initialProduct.trim(), storeName))
   const [productName, setProductName] = useState(initialProduct)
   const [category, setCategory] = useState(productCategory[initialProduct] ?? 'food')
   const [icon, setIcon] = useState(productIcon[initialProduct] ?? null)
   const [price, setPrice] = useState('')
-  const [quantity, setQuantity] = useState('')
-  const [unit, setUnit] = useState('g')
+  const [quantity, setQuantity] = useState(initialSized ? String(initialSized.quantity) : '')
+  const [unit, setUnit] = useState(initialSized?.unit ?? 'g')
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -58,19 +65,39 @@ export default function PriceEntryModal({
   const productRef = useRef()
   const formRef = useRef()
   const continueRef = useRef(false)
+  // 内容量を登録済みの値で埋めたか。手で入れた値は商品・店舗を切り替えても上書きしない
+  const sizeAutoFilledRef = useRef(!!initialSized)
 
   const existingRows = rowsByProduct[productName.trim()] ?? {}
   const existingStores = stores.filter(s => existingRows[s])
   const currentRow = existingRows[storeName]
+
+  // 価格だけ更新するときに内容量を入れ直さなくて済むよう（空のまま保存すると消えてしまう）、
+  // その店の登録済みの内容量、なければ他店の内容量を入れておく
+  function fillKnownSize(product, store) {
+    if (quantity !== '' && !sizeAutoFilledRef.current) return
+    const sized = findSizedRow(rowsByProduct, product, store)
+    if (sized) {
+      setQuantity(String(sized.quantity))
+      setUnit(sized.unit)
+      sizeAutoFilledRef.current = true
+    } else if (sizeAutoFilledRef.current) {
+      setQuantity('')
+      sizeAutoFilledRef.current = false
+    }
+  }
 
   function applyProductName(val) {
     setProductName(val)
     const key = val.trim()
     if (productCategory[key]) setCategory(productCategory[key])
     if (productIcon[key]) setIcon(productIcon[key])
-    // 同じ商品は同じ単位で比べることが多いので、登録済みの単位を引き継ぐ
-    const knownUnit = Object.values(rowsByProduct[key] ?? {}).map(r => r.unit).find(Boolean)
-    if (knownUnit && quantity === '') setUnit(knownUnit)
+    fillKnownSize(key, storeName)
+  }
+
+  function changeQuantity(val) {
+    sizeAutoFilledRef.current = false
+    setQuantity(val)
   }
 
   function handleScanResult(r) {
@@ -83,6 +110,7 @@ export default function PriceEntryModal({
     if (r.quantity != null && UNITS.some(u => u.value === r.unit)) {
       setQuantity(String(r.quantity))
       setUnit(r.unit)
+      sizeAutoFilledRef.current = false
     }
     setScannedPrices(r.priceTaxIncluded != null && r.priceTaxExcluded != null ? r : null)
     setSavedMessage('値札を読み取りました。内容を確認してから保存してください')
@@ -96,12 +124,14 @@ export default function PriceEntryModal({
   function selectStore(store) {
     setStoreName(store)
     saveLastStore(store)
+    fillKnownSize(productName.trim(), store)
   }
 
   function resetForNext(savedName) {
     setProductName('')
     setPrice('')
     setQuantity('')
+    sizeAutoFilledRef.current = false
     setNote('')
     setIcon(null)
     setCategory('food')
@@ -226,11 +256,11 @@ export default function PriceEntryModal({
         )}
 
         <div className={styles.label}>
-          内容量（任意・サイズ違いを単価で比較）
+          内容量（任意・100gあたりで比較）
           <UnitFields
             quantity={quantity}
             unit={unit}
-            onQuantityChange={setQuantity}
+            onQuantityChange={changeQuantity}
             onUnitChange={setUnit}
           />
           {preview && <span className={styles.unitPreview}>{preview}</span>}
@@ -272,7 +302,7 @@ export default function PriceEntryModal({
         </div>
 
         {error && <p className={styles.errorMsg}>{error}</p>}
-        <div className={styles.formBtns}>
+        <div className={`${styles.formBtns} ${styles.formBtnsSticky}`}>
           <button type="button" className={styles.cancelBtn} onClick={onClose}>閉じる</button>
           <button
             type="button"

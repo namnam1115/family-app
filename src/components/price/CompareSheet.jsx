@@ -34,8 +34,14 @@ export default function CompareSheet({
   const sortedStores = comparison
     ? [...registered].sort((a, b) => comparison.scoreOf(rowByStore[a]) - comparison.scoreOf(rowByStore[b]))
     : registered
-  // 未登録の店で内容量を入れるとき、ほかの店と同じ単位を初期値にする
-  const defaultUnit = registered.map(s => rowByStore[s].unit).find(Boolean) ?? 'g'
+  // 未登録の店で入力するとき、ほかの店と同じ内容量・単位を初期値にして単価で比べやすくする
+  const sizedRow = registered.map(s => rowByStore[s]).find(r => Number(r.quantity) > 0 && r.unit)
+  const defaultUnit = sizedRow?.unit ?? 'g'
+  const defaultQuantity = sizedRow ? String(sizedRow.quantity) : ''
+  // 一部の店だけ内容量があると単価で比べられないので、どこに入れれば比べられるかを示す
+  const missingSizeStores = sizedRow && !comparison?.byUnit
+    ? registered.filter(s => !(Number(rowByStore[s].quantity) > 0))
+    : []
   const best = comparison?.best
 
   return (
@@ -78,6 +84,7 @@ export default function CompareSheet({
                 isBest={!!(item && comparison?.isBest(item))}
                 diff={item && comparison ? formatDiff(comparison, item) : ''}
                 defaultUnit={defaultUnit}
+                defaultQuantity={defaultQuantity}
                 // 店舗を選び間違えた価格を、まだ価格のない店舗へ付け替えられるようにする
                 storeOptions={item ? [store, ...unregistered] : null}
                 product={product}
@@ -87,7 +94,13 @@ export default function CompareSheet({
             )
           })}
         </ul>
-        <p className={styles.compareHint}>内容量を入れると、サイズ違いでも単価で比較できます</p>
+        {!comparison?.byUnit && (
+          <p className={styles.compareHint}>
+            {missingSizeStores.length > 0
+              ? `${missingSizeStores.join('・')}の内容量を入れると、100gあたりなどの単価で比較できます`
+              : '内容量を入れると、サイズ違いでも100gあたりなどの単価で比較できます'}
+          </p>
+        )}
 
         <button
           type="button"
@@ -138,7 +151,7 @@ export default function CompareSheet({
 }
 
 // ── 比較シートの各行 ──────────────────────────────────────
-function CompareRow({ store, item, isBest, diff, defaultUnit, storeOptions, product, onUpsert, onDeleteItem }) {
+function CompareRow({ store, item, isBest, diff, defaultUnit, defaultQuantity, storeOptions, product, onUpsert, onDeleteItem }) {
   const [editing, setEditing] = useState(false)
   const [editStore, setEditStore] = useState(store)
   const [price, setPrice] = useState('')
@@ -154,7 +167,7 @@ function CompareRow({ store, item, isBest, diff, defaultUnit, storeOptions, prod
     setEditStore(store)
     setScannedPrices(null)
     setPrice(item?.price ?? '')
-    setQuantity(item?.quantity ?? '')
+    setQuantity(item?.quantity ?? defaultQuantity)
     setUnit(item?.unit ?? defaultUnit)
     setNote(item?.note ?? '')
     setError('')

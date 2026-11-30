@@ -378,6 +378,24 @@
   padding-top: 0.25rem;
 }
 
+/* 入力欄が多く縦に長いので、保存ボタンはスクロールしても画面下に残す */
+.formBtnsSticky {
+  position: sticky;
+  bottom: calc(-1 * (1.75rem + env(safe-area-inset-bottom)));
+  margin-bottom: calc(-1 * (1.75rem + env(safe-area-inset-bottom)));
+  padding: 0.625rem 0 calc(1.75rem + env(safe-area-inset-bottom));
+  background: var(--surface);
+  z-index: 1;
+}
+
+@media (min-width: 480px) {
+  .formBtnsSticky {
+    bottom: -1.75rem;
+    margin-bottom: -1.75rem;
+    padding-bottom: 1.75rem;
+  }
+}
+
 .cancelBtn,
 .saveBtn {
   flex: 1;
