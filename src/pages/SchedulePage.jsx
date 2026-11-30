@@ -16,9 +16,11 @@ import {
   getWeekDates,
   expandEvent,
   getMonthGrid,
+  parseQuickInput,
 } from '../lib/schedule'
 import BottomNav from '../components/BottomNav'
 import LoadingSpinner from '../components/LoadingSpinner'
+import Toast from '../components/Toast'
 import AgendaView from '../components/schedule/AgendaView'
 import DayDetailModal from '../components/schedule/DayDetailModal'
 import EventDetailModal from '../components/schedule/EventDetailModal'
@@ -42,6 +44,9 @@ export default function SchedulePage() {
   const [showAdd, setShowAdd] = useState(false)
   const [addDefaultDate, setAddDefaultDate] = useState(null)
   const [addDefaultStartDt, setAddDefaultStartDt] = useState(null)
+  const [addDefaultTitle, setAddDefaultTitle] = useState('')
+  const [selectedDate, setSelectedDate] = useState(null)    // 月表示で選んだ日（追加ボタンの既定日）
+  const [toast, setToast] = useState(null)
   const [editTarget, setEditTarget] = useState(null)
   const [detailTarget, setDetailTarget] = useState(null)   // 予定詳細ビュー（#6）
   const [dayDetail, setDayDetail] = useState(null)          // デイビュー対象日 dateStr（#1 #2）
@@ -294,11 +299,16 @@ export default function SchedulePage() {
 
   // ── 通常 CRUD ─────────────────────────────────────────────
   async function handleAdd(data) {
-    const { data: inserted } = await supabase
+    const { data: inserted, error } = await supabase
       .from('schedule_events')
       .insert({ family_id: familyMember.family_id, ...data })
       .select('id')
       .single()
+    if (error) {
+      console.error('予定追加エラー:', error)
+      setToast({ message: '予定を追加できませんでした。通信状況を確認してもう一度お試しください。', variant: 'error' })
+      return false
+    }
     if (inserted?.id) {
       await supabase.from('schedule_event_history').insert({
         event_id: inserted.id,
@@ -311,6 +321,43 @@ export default function SchedulePage() {
       notifyFamily('created', data.title, inserted.id)   // 家族へ即時通知（#1）
     }
     await fetchEvents()
+    return true
+  }
+
+  // デイビューのクイック追加: 自分の予定として、入力に時刻があれば時間指定・なければ終日で登録
+  function handleQuickAdd(text) {
+    return handleAdd({
+      ...parseQuickInput(text, dayDetail),
+      member_id: familyMember.id,
+      memo: null,
+      location: null,
+      category: null,
+      shift_type: null,
+      recurrence: 'none',
+      recurrence_until: null,
+      reminder_minutes: null,
+    })
+  }
+
+  function openDay(dateStr) {
+    setSelectedDate(dateStr)
+    setDayDetail(dateStr)
+    const d = new Date(`${dateStr}T00:00:00`)
+    if (d.getMonth() !== baseDate.getMonth() || d.getFullYear() !== baseDate.getFullYear()) setBaseDate(d)
+  }
+
+  function openAdd(dateStr, title = '') {
+    setAddDefaultDate(dateStr)
+    setAddDefaultStartDt(null)
+    setAddDefaultTitle(title)
+    setShowAdd(true)
+  }
+
+  // 追加ボタンの既定日: 表示中の範囲で選んだ日 → 今日 → 表示中の期間の初日
+  function defaultAddDate() {
+    if (selectedDate && selectedDate >= visibleRange.start && selectedDate <= visibleRange.end) return selectedDate
+    if (isCurrentPeriod) return todayStr
+    return viewMode === 'week' ? toDateStr(weekDates[0]) : toDateStr(new Date(baseDate.getFullYear(), baseDate.getMonth(), 1))
   }
   async function handleEdit(id, data) {
     // 編集したらリマインダー送信済みフラグをリセットし再度通知対象にする（#4）
@@ -571,8 +618,6 @@ export default function SchedulePage() {
                 </>
               )}
             </div>
-
-            <button className={styles.addHeaderBtn} onClick={() => { setAddDefaultDate(null); setShowAdd(true) }} aria-label="予定を追加">＋</button>
           </>
         )}
       </header>
@@ -641,57 +686,65 @@ export default function SchedulePage() {
       )}
 
       {/* ── カレンダー本体 ── */}
-      <main
-        className={`${styles.main} ${viewMode === 'week' ? styles.mainWeekView : ''}`}
-        onTouchStart={onMainTouchStart}
-        onTouchEnd={onMainTouchEnd}
-      >
-        {loading ? (
-          <LoadingSpinner inline />
-        ) : viewMode === 'week' ? (
-          <WeekTimeGrid
-            weekDates={weekDates}
-            filteredEvents={filteredEvents}
-            memberColorMap={memberColorMap}
-            todayStr={todayStr}
-            unreadMap={unreadMap}
-            onEventClick={openDetail}
-            onEdit={handleEdit}
-            onSlotClick={dt => {
-              setAddDefaultDate(toDateStr(dt))
-              setAddDefaultStartDt(toLocalInput(dt))
-              setShowAdd(true)
-            }}
-          />
-        ) : viewMode === 'list' ? (
-          /* アジェンダ（リスト）表示（#8） */
-          <AgendaView
-            events={filteredEvents}
-            memberColorMap={memberColorMap}
-            baseDate={baseDate}
-            todayStr={todayStr}
-            unreadMap={unreadMap}
-            onEventClick={openDetail}
-          />
-        ) : (
-          /* 月表示 */
-          <MonthView
-            grid={monthGrid}
-            events={filteredEvents}
-            memberColorMap={memberColorMap}
-            baseDate={baseDate}
-            todayStr={todayStr}
-            unreadMap={unreadMap}
-            pollDates={pollDates}
-            onPollClick={() => setShowPolls(true)}
-            onDayClick={nurseMode ? handleNurseDayTap : dateStr => setDayDetail(dateStr)}
-            onEventClick={nurseMode ? null : openDetail}
-            onOverflowClick={dateStr => setDayDetail(dateStr)}
-            nurseMode={nurseMode}
-            shiftDraft={shiftDraft}
-          />
+      <div className={styles.mainWrap}>
+        <main
+          className={`${styles.main} ${viewMode === 'week' ? styles.mainWeekView : ''}`}
+          onTouchStart={onMainTouchStart}
+          onTouchEnd={onMainTouchEnd}
+        >
+          {loading ? (
+            <LoadingSpinner inline />
+          ) : viewMode === 'week' ? (
+            <WeekTimeGrid
+              weekDates={weekDates}
+              filteredEvents={filteredEvents}
+              memberColorMap={memberColorMap}
+              todayStr={todayStr}
+              unreadMap={unreadMap}
+              onEventClick={openDetail}
+              onEdit={handleEdit}
+              onSlotClick={dt => {
+                openAdd(toDateStr(dt))
+                setAddDefaultStartDt(toLocalInput(dt))
+              }}
+            />
+          ) : viewMode === 'list' ? (
+            /* アジェンダ（リスト）表示（#8） */
+            <AgendaView
+              events={filteredEvents}
+              memberColorMap={memberColorMap}
+              baseDate={baseDate}
+              todayStr={todayStr}
+              unreadMap={unreadMap}
+              onEventClick={openDetail}
+            />
+          ) : (
+            /* 月表示 */
+            <MonthView
+              grid={monthGrid}
+              events={filteredEvents}
+              memberColorMap={memberColorMap}
+              baseDate={baseDate}
+              todayStr={todayStr}
+              unreadMap={unreadMap}
+              pollDates={pollDates}
+              onPollClick={() => setShowPolls(true)}
+              onDayClick={nurseMode ? handleNurseDayTap : openDay}
+              onEventClick={nurseMode ? null : openDetail}
+              onOverflowClick={openDay}
+              nurseMode={nurseMode}
+              shiftDraft={shiftDraft}
+              selectedDateStr={selectedDate}
+            />
+          )}
+        </main>
+
+        {!nurseMode && (
+          <button type="button" className={styles.addFab} onClick={() => openAdd(defaultAddDate())} aria-label="予定を追加">
+            ＋
+          </button>
         )}
-      </main>
+      </div>
 
       {/* ── 看護師モード：一括登録バー ── */}
       {nurseMode && (
@@ -723,9 +776,10 @@ export default function SchedulePage() {
           familyId={familyMember?.family_id}
           defaultDate={addDefaultDate}
           defaultStartDt={addDefaultStartDt}
+          defaultTitle={addDefaultTitle}
           defaultMemberId={familyMember?.id}
-          onSubmit={async data => { await handleAdd(data); setShowAdd(false); setAddDefaultStartDt(null) }}
-          onSubmitContinue={async data => { await handleAdd(data) }}
+          onSubmit={async data => { if (await handleAdd(data)) { setShowAdd(false); setAddDefaultStartDt(null) } }}
+          onSubmitContinue={handleAdd}
           onClose={() => { setShowAdd(false); setAddDefaultStartDt(null) }}
         />
       )}
@@ -754,7 +808,9 @@ export default function SchedulePage() {
           memberColorMap={memberColorMap}
           unreadMap={unreadMap}
           onEventClick={ev => { setDayDetail(null); openDetail(ev) }}
-          onAdd={() => { setAddDefaultDate(dayDetail); setDayDetail(null); setShowAdd(true) }}
+          onChangeDate={openDay}
+          onQuickAdd={handleQuickAdd}
+          onAdd={title => { openAdd(dayDetail, title); setDayDetail(null) }}
           onClose={() => setDayDetail(null)}
         />
       )}
@@ -806,6 +862,8 @@ export default function SchedulePage() {
           onClose={() => { setShowPolls(false); fetchPollDates() }}
         />
       )}
+
+      {toast && <Toast message={toast.message} variant={toast.variant} onClose={() => setToast(null)} />}
 
       <BottomNav />
     </div>

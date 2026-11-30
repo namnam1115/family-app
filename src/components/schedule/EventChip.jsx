@@ -17,10 +17,10 @@ export function ShiftBlock({ shiftType, compact = false, onClick }) {
 
 // ── イベントチップ ────────────────────────────────────────────
 
-export default function EventChip({ event, color, showTime = false, compact = false, unread = false, onClick }) {
+export default function EventChip({ event, color, showTime = false, compact = false, solid = false, unread = false, onClick }) {
   return (
     <button
-      className={`${styles.eventChip} ${compact ? styles.eventChipCompact : ''}`}
+      className={`${styles.eventChip} ${compact ? styles.eventChipCompact : ''} ${solid ? styles.eventChipSolid : ''}`}
       style={{ '--chip-color': color }}
       onClick={onClick}
       title={event.title}

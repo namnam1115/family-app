@@ -13,7 +13,7 @@ import {
 import Modal from '../Modal'
 import styles from './Schedule.module.css'
 
-export default function EventModal({ mode, event, members, memberColorMap, familyId, defaultDate, defaultStartDt, defaultMemberId, onSubmit, onSubmitContinue, onDelete, onClose }) {
+export default function EventModal({ mode, event, members, memberColorMap, familyId, defaultDate, defaultStartDt, defaultTitle = '', defaultMemberId, onSubmit, onSubmitContinue, onDelete, onClose }) {
   const today = toDateStr(new Date())
   const nowRound = (() => {
     const d = new Date()
@@ -21,7 +21,7 @@ export default function EventModal({ mode, event, members, memberColorMap, famil
     return toLocalInput(d)
   })()
 
-  const [title, setTitle] = useState(event?.title ?? '')
+  const [title, setTitle] = useState(event?.title ?? defaultTitle)
   const [memo, setMemo] = useState(event?.memo ?? '')
   const [allDay, setAllDay] = useState(event?.all_day ?? (defaultStartDt ? false : true))
   const [startDate, setStartDate] = useState(event?.start_date ?? defaultDate ?? today)

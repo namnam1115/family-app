@@ -274,6 +274,32 @@ export function reminderLabel(min, allDay) {
   return o ? o.label : `${min}分前`
 }
 
+// クイック追加の入力を解釈する。先頭に「15:00」「9時」「9時半」「9時30分」があれば
+// その時刻から 1 時間の時間指定予定、なければ終日予定にする
+export function parseQuickInput(text, dateStr) {
+  const trimmed = text.trim()
+  // 日本語入力で全角になりがちな数字もそのまま受け付ける
+  const half = trimmed.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+  const m = half.match(/^(\d{1,2})(?:[:：](\d{2})|時(?!間)(?:(\d{1,2})分|(半))?)\s*(.+)$/)
+  const hour = m ? Number(m[1]) : NaN
+  const minute = m ? Number(m[2] ?? m[3] ?? (m[4] ? 30 : 0)) : NaN
+  if (!m || hour > 23 || minute > 59) {
+    return { title: trimmed, all_day: true, start_date: dateStr, end_date: null, start_datetime: null, end_datetime: null }
+  }
+  const start = new Date(`${dateStr}T00:00:00`)
+  start.setHours(hour, minute, 0, 0)
+  const end = new Date(start)
+  end.setHours(end.getHours() + 1)
+  return {
+    title: m[5].trim(),
+    all_day: false,
+    start_date: null,
+    end_date: null,
+    start_datetime: start.toISOString(),
+    end_datetime: end.toISOString(),
+  }
+}
+
 export function sortDayEvents(list) {
   return [...list].sort((a, b) => {
     if (a.all_day !== b.all_day) return a.all_day ? -1 : 1
