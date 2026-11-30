@@ -12,6 +12,7 @@ import BottomNav from '../components/BottomNav'
 import LoadingSpinner from '../components/LoadingSpinner'
 import ErrorNotice from '../components/ErrorNotice'
 import Modal from '../components/Modal'
+import Toast from '../components/Toast'
 import styles from './InventoryPage.module.css'
 
 const CATEGORIES = [
@@ -29,6 +30,12 @@ const CATEGORIES = [
   { value: 'daily_other',    label: '日用品その他', color: '#9E7A5A' },
   { value: 'other',          label: 'その他',       color: '#999' },
 ]
+
+const STATUS_CONFIG = {
+  ok: { label: '十分', color: 'var(--success)' },
+  low: { label: '少ない', color: 'var(--warning)' },
+  out: { label: '切れ', color: 'var(--danger)' },
+}
 
 const UNITS = ['個', 'g', 'kg', 'ml', 'L', '本', '袋', '缶', '箱', '枚', '束', 'パック', '合']
 
@@ -56,15 +63,15 @@ function getExpiryInfo(dateStr) {
   const days = Math.round((expiry - today) / 86400000)
 
   if (days < 0) {
-    return { label: `期限切れ (${formatDate(dateStr)})`, color: '#C45A5A', days, urgent: true }
+    return { label: `期限切れ (${formatDate(dateStr)})`, color: 'var(--danger)', days, urgent: true }
   }
   if (days <= 3) {
-    return { label: `${formatDate(dateStr)}まで（あと${days}日）`, color: '#C2826A', days, urgent: true }
+    return { label: `${formatDate(dateStr)}まで（あと${days}日）`, color: 'var(--accent)', days, urgent: true }
   }
   if (days <= 7) {
-    return { label: `${formatDate(dateStr)}まで（あと${days}日）`, color: '#C49A5A', days, urgent: false }
+    return { label: `${formatDate(dateStr)}まで（あと${days}日）`, color: 'var(--warning)', days, urgent: false }
   }
-  return { label: `${formatDate(dateStr)}まで（あと${days}日）`, color: '#aaa', days, urgent: false }
+  return { label: `${formatDate(dateStr)}まで（あと${days}日）`, color: 'var(--ink-3)', days, urgent: false }
 }
 
 export default function InventoryPage() {
@@ -77,6 +84,7 @@ export default function InventoryPage() {
   const [showModal, setShowModal] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState(null)
+  const [toast, setToast] = useState(null)
   const [showAddToShoppingModal, setShowAddToShoppingModal] = useState(false)
   const [addingToShopping, setAddingToShopping] = useState(false)
   const [shoppingLists, setShoppingLists] = useState([])
@@ -100,10 +108,15 @@ export default function InventoryPage() {
 
   async function updateStatus(item, nextStatus) {
     setItems(prev => prev.map(i => i.id === item.id ? { ...i, stock_status: nextStatus } : i))
-    await supabase
+    const { error } = await supabase
       .from('inventory_items')
       .update({ stock_status: nextStatus, updated_by: familyMember.name, updated_at: new Date().toISOString() })
       .eq('id', item.id)
+    if (error) {
+      console.error('在庫状態の更新エラー:', error)
+      setItems(prev => prev.map(i => i.id === item.id ? { ...i, stock_status: item.stock_status } : i))
+      setToast({ message: `「${item.name}」の状態を変更できませんでした。もう一度お試しください。`, variant: 'error' })
+    }
   }
 
   async function handleStatusCycle(item) {
@@ -114,7 +127,12 @@ export default function InventoryPage() {
   async function deleteItem(id) {
     setDeleteConfirmId(null)
     setItems(prev => prev.filter(i => i.id !== id))
-    await supabase.from('inventory_items').delete().eq('id', id)
+    const { error } = await supabase.from('inventory_items').delete().eq('id', id)
+    if (error) {
+      console.error('在庫削除エラー:', error)
+      setToast({ message: '削除できませんでした。もう一度お試しください。', variant: 'error' })
+      fetchItems()
+    }
   }
 
   const filtered = items.filter(item => {
@@ -170,9 +188,9 @@ export default function InventoryPage() {
 
       <div className={styles.summaryBar}>
         {[
-          { key: 'out', label: '切れ', color: '#C45A5A' },
-          { key: 'low', label: '少ない', color: '#C49A5A' },
-          { key: 'ok', label: '十分', color: '#5A9E82' },
+          { key: 'out', ...STATUS_CONFIG.out },
+          { key: 'low', ...STATUS_CONFIG.low },
+          { key: 'ok', ...STATUS_CONFIG.ok },
         ].map(s => (
           <button
             key={s.key}
@@ -273,6 +291,10 @@ export default function InventoryPage() {
         onCancel={() => setDeleteConfirmId(null)}
       />
 
+      {toast && (
+        <Toast message={toast.message} variant={toast.variant} onClose={() => setToast(null)} />
+      )}
+
       <BottomNav />
 
       {showAddToShoppingModal && (
@@ -339,14 +361,8 @@ export default function InventoryPage() {
   }
 }
 
-const STATUS_CONFIG = {
-  ok: { label: '十分', color: '#5A9E82' },
-  low: { label: '少ない', color: '#C49A5A' },
-  out: { label: '切れ', color: '#C45A5A' },
-}
 
 function InventoryCard({ item, onStatusCycle, onEdit, onDelete }) {
-  const cat = getCategoryInfo(item.category)
   const status = item.stock_status ?? 'ok'
   const statusConf = STATUS_CONFIG[status]
   const expiryInfo = getExpiryInfo(item.expiry_date)
@@ -354,9 +370,6 @@ function InventoryCard({ item, onStatusCycle, onEdit, onDelete }) {
   return (
     <div className={styles.card}>
       <div className={styles.cardLeft}>
-        <span className={styles.badge} style={{ background: cat.color + '22', color: cat.color }}>
-          {cat.label}
-        </span>
         <span className={styles.itemName}>{item.name}</span>
         {expiryInfo && <span className={styles.expiryTag} style={{ color: expiryInfo.color }}><IconSchedule /> {expiryInfo.label}</span>}
         {item.note && <span className={styles.itemNote}>{item.note}</span>}
@@ -364,9 +377,9 @@ function InventoryCard({ item, onStatusCycle, onEdit, onDelete }) {
       <div className={styles.cardRight}>
         <button
           className={styles.statusBtn}
-          style={{ background: statusConf.color + '22', color: statusConf.color }}
+          style={{ background: `color-mix(in srgb, ${statusConf.color} 14%, transparent)`, color: statusConf.color }}
           onClick={onStatusCycle}
-          aria-label="ストック状態を変更"
+          aria-label={`${item.name}のストック状態: ${statusConf.label}（タップで切り替え）`}
         >
           <span>●</span> {statusConf.label}
         </button>
