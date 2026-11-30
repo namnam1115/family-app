@@ -349,6 +349,7 @@ export default function PlacesPage() {
             key={v}
             className={`${styles.statusTab} ${statusFilter === v ? styles.statusTabActive : ''}`}
             onClick={() => setStatusFilter(v)}
+            aria-pressed={statusFilter === v}
           >{label}</button>
         ))}
       </div>
@@ -360,12 +361,13 @@ export default function PlacesPage() {
           <input
             className={styles.searchInput}
             type="search"
-            placeholder="場所名・タグ・住所で検索"
+            placeholder="場所名・タグ・住所"
+            aria-label="場所名・タグ・住所で検索"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
           {searchQuery && (
-            <button className={styles.searchClear} onClick={() => setSearchQuery('')} aria-label="クリア">×</button>
+            <button className={styles.searchClear} onClick={() => setSearchQuery('')} aria-label="検索をクリア">×</button>
           )}
         </div>
         <button

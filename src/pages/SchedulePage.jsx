@@ -406,7 +406,7 @@ export default function SchedulePage() {
     : baseDate.getFullYear() === new Date().getFullYear() && baseDate.getMonth() === new Date().getMonth()
 
   const navLabel = viewMode === 'week'
-    ? `${weekDates[0].toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' })} 〜 ${weekDates[6].toLocaleDateString('ja-JP', { month: 'long', day: 'numeric' })}`
+    ? `${weekDates[0].getMonth() + 1}/${weekDates[0].getDate()}〜${weekDates[6].getMonth() + 1}/${weekDates[6].getDate()}`
     : `${baseDate.getFullYear()}年${baseDate.getMonth() + 1}月`
 
   // ── 看護師モード ──────────────────────────────────────────

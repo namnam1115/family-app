@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BsHouseFill } from 'react-icons/bs'
-import { IconBudget, IconChart, IconPeople } from '../lib/icons'
+import { IconBudget, IconChart, IconChevronRight, IconPeople, IconTrash } from '../lib/icons'
 import { supabase } from '../lib/supabase'
 import { useFamilyData, unwrap } from '../hooks/useFamilyData'
 import { useAuth } from '../contexts/AuthContext'
@@ -9,6 +9,8 @@ import BottomNav from '../components/BottomNav'
 import LoadingSpinner from '../components/LoadingSpinner'
 import ErrorNotice from '../components/ErrorNotice'
 import Modal from '../components/Modal'
+import ConfirmDialog from '../components/ConfirmDialog'
+import Toast from '../components/Toast'
 import styles from './BudgetPage.module.css'
 
 export default function BudgetPage() {
@@ -18,6 +20,8 @@ export default function BudgetPage() {
   const [showAddCategory, setShowAddCategory] = useState(false)
   const [showAddEntry, setShowAddEntry] = useState(null) // null | true | categoryId string
   const [editEntry, setEditEntry] = useState(null)
+  const [confirmCategory, setConfirmCategory] = useState(null)
+  const [toast, setToast] = useState(null)
 
   const {
     data: { categories, entries, members },
@@ -48,34 +52,50 @@ export default function BudgetPage() {
     return error
   }
 
-  async function handleDeleteCategory(id) {
-    await supabase.from('budget_categories').delete().eq('id', id)
+  async function handleDeleteCategory(category) {
+    // 費目だけ消すと予算が「不明」として合計に残るため、先に紐づく予算を消す
+    const { error: entriesError } = await supabase.from('budget_entries').delete().eq('category_id', category.id)
+    const { error } = entriesError
+      ? { error: entriesError }
+      : await supabase.from('budget_categories').delete().eq('id', category.id)
+    if (error) {
+      console.error('費目削除エラー:', error)
+      setToast({ message: '費目を削除できませんでした。通信状況を確認してもう一度お試しください。', variant: 'error' })
+    }
     await fetchAll()
   }
 
   async function handleSaveEntry(data, entryId) {
-    if (entryId) {
-      await supabase.from('budget_entries').update({
+    const { error } = entryId
+      ? await supabase.from('budget_entries').update({
         category_id: data.categoryId,
         member_id: data.memberId || null,
         amount: Number(data.amount),
         note: data.note?.trim() || null,
       }).eq('id', entryId)
-    } else {
-      await supabase.from('budget_entries').insert({
+      : await supabase.from('budget_entries').insert({
         family_id: familyMember.family_id,
         category_id: data.categoryId,
         member_id: data.memberId || null,
         amount: Number(data.amount),
         note: data.note?.trim() || null,
       })
+    if (error) {
+      console.error('予算保存エラー:', error)
+      return error
     }
     await fetchAll()
+    return null
   }
 
   async function handleDeleteEntry(id) {
-    await supabase.from('budget_entries').delete().eq('id', id)
+    const { error } = await supabase.from('budget_entries').delete().eq('id', id)
+    if (error) {
+      console.error('予算削除エラー:', error)
+      return error
+    }
     await fetchAll()
+    return null
   }
 
   const totalAmount = entries.reduce((sum, e) => sum + e.amount, 0)
@@ -120,7 +140,7 @@ export default function BudgetPage() {
             entries={entries}
             members={members}
             onAddCategory={() => setShowAddCategory(true)}
-            onDeleteCategory={handleDeleteCategory}
+            onDeleteCategory={setConfirmCategory}
             onAddEntry={categoryId => setShowAddEntry(categoryId)}
             onEditEntry={setEditEntry}
           />
@@ -158,8 +178,9 @@ export default function BudgetPage() {
           members={members}
           initialCategoryId={typeof showAddEntry === 'string' ? showAddEntry : null}
           onSubmit={async data => {
-            await handleSaveEntry(data, null)
-            setShowAddEntry(null)
+            const err = await handleSaveEntry(data, null)
+            if (!err) setShowAddEntry(null)
+            return err
           }}
           onClose={() => setShowAddEntry(null)}
         />
@@ -171,15 +192,39 @@ export default function BudgetPage() {
           members={members}
           initialData={editEntry}
           onSubmit={async data => {
-            await handleSaveEntry(data, editEntry.id)
-            setEditEntry(null)
+            const err = await handleSaveEntry(data, editEntry.id)
+            if (!err) setEditEntry(null)
+            return err
           }}
           onDelete={async () => {
-            await handleDeleteEntry(editEntry.id)
-            setEditEntry(null)
+            const err = await handleDeleteEntry(editEntry.id)
+            if (!err) setEditEntry(null)
+            return err
           }}
           onClose={() => setEditEntry(null)}
         />
+      )}
+
+      <ConfirmDialog
+        open={!!confirmCategory}
+        title={`「${confirmCategory?.name ?? ''}」を削除しますか？`}
+        message={(() => {
+          const count = confirmCategory ? entries.filter(e => e.category_id === confirmCategory.id).length : 0
+          return count > 0
+            ? `この費目の予算 ${count}件 も一緒に削除されます。この操作は取り消せません。`
+            : 'この操作は取り消せません。'
+        })()}
+        confirmLabel="削除する"
+        onConfirm={() => {
+          const target = confirmCategory
+          setConfirmCategory(null)
+          handleDeleteCategory(target)
+        }}
+        onCancel={() => setConfirmCategory(null)}
+      />
+
+      {toast && (
+        <Toast message={toast.message} variant={toast.variant} onClose={() => setToast(null)} />
       )}
 
       <BottomNav />
@@ -215,10 +260,13 @@ function CategoryView({ categories, entries, members, onAddCategory, onDeleteCat
               <div className={styles.categoryRight}>
                 <span className={styles.categoryTotal}>¥{catTotal.toLocaleString()}</span>
                 <button
+                  type="button"
                   className={styles.categoryDeleteBtn}
-                  onClick={() => onDeleteCategory(cat.id)}
+                  onClick={() => onDeleteCategory(cat)}
                   aria-label={`${cat.name}を削除`}
-                >×</button>
+                >
+                  <IconTrash aria-hidden="true" />
+                </button>
               </div>
             </div>
             {catEntries.length === 0 ? (
@@ -226,12 +274,15 @@ function CategoryView({ categories, entries, members, onAddCategory, onDeleteCat
             ) : (
               <ul className={styles.entryList}>
                 {catEntries.map(entry => (
-                  <li key={entry.id} className={styles.entryRow} onClick={() => onEditEntry(entry)}>
-                    <span className={styles.entryMember}>
-                      {entry.member_id ? (memberMap[entry.member_id] ?? '不明') : '共通'}
-                    </span>
-                    {entry.note && <span className={styles.entryNote}>{entry.note}</span>}
-                    <span className={styles.entryAmount}>¥{entry.amount.toLocaleString()}</span>
+                  <li key={entry.id}>
+                    <button type="button" className={styles.entryRow} onClick={() => onEditEntry(entry)}>
+                      <span className={styles.entryMember}>
+                        {entry.member_id ? (memberMap[entry.member_id] ?? '不明') : '共通'}
+                      </span>
+                      <span className={styles.entryNote}>{entry.note}</span>
+                      <span className={styles.entryAmount}>¥{entry.amount.toLocaleString()}</span>
+                      <IconChevronRight className={styles.entryChevron} aria-hidden="true" />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -307,10 +358,13 @@ function MemberView({ members, entries, categories, onEditEntry }) {
             </div>
             <ul className={styles.entryList}>
               {personalEntries.map(entry => (
-                <li key={entry.id} className={styles.entryRow} onClick={() => onEditEntry(entry)}>
-                  <span className={styles.entryMember}>{categoryMap[entry.category_id] ?? '不明'}</span>
-                  {entry.note && <span className={styles.entryNote}>{entry.note}</span>}
-                  <span className={styles.entryAmount}>¥{entry.amount.toLocaleString()}</span>
+                <li key={entry.id}>
+                  <button type="button" className={styles.entryRow} onClick={() => onEditEntry(entry)}>
+                    <span className={styles.entryMember}>{categoryMap[entry.category_id] ?? '不明'}</span>
+                    <span className={styles.entryNote}>{entry.note}</span>
+                    <span className={styles.entryAmount}>¥{entry.amount.toLocaleString()}</span>
+                    <IconChevronRight className={styles.entryChevron} aria-hidden="true" />
+                  </button>
                 </li>
               ))}
               {perPerson > 0 && (
@@ -448,12 +502,25 @@ function EntryModal({ categories, members, initialCategoryId, initialData, onSub
   const [amount, setAmount] = useState(initialData?.amount?.toString() ?? '')
   const [note, setNote] = useState(initialData?.note ?? '')
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   async function handleSubmit(e) {
     e.preventDefault()
     if (!categoryId || !amount) return
     setSubmitting(true)
-    await onSubmit({ categoryId, memberId: memberId || null, amount, note })
+    setError('')
+    const err = await onSubmit({ categoryId, memberId: memberId || null, amount, note })
+    if (err) setError('保存できませんでした。通信状況を確認してもう一度お試しください。')
+    setSubmitting(false)
+  }
+
+  async function handleDelete() {
+    setConfirmingDelete(false)
+    setSubmitting(true)
+    setError('')
+    const err = await onDelete()
+    if (err) setError('削除できませんでした。通信状況を確認してもう一度お試しください。')
     setSubmitting(false)
   }
 
@@ -487,6 +554,7 @@ function EntryModal({ categories, members, initialCategoryId, initialData, onSub
           <input
             className={styles.input}
             type="number"
+            inputMode="numeric"
             value={amount}
             onChange={e => setAmount(e.target.value)}
             placeholder="例: 5000"
@@ -505,9 +573,12 @@ function EntryModal({ categories, members, initialCategoryId, initialData, onSub
             maxLength={100}
           />
         </label>
+        {error && <p className={styles.errorMsg} role="alert">{error}</p>}
         <div className={styles.formBtns}>
           {isEdit && onDelete && (
-            <button type="button" className={styles.deleteBtn} onClick={onDelete}>削除</button>
+            <button type="button" className={styles.deleteBtn} onClick={() => setConfirmingDelete(true)} disabled={submitting}>
+              削除
+            </button>
           )}
           <button type="button" className={styles.cancelBtn} onClick={onClose}>キャンセル</button>
           <button type="submit" className={styles.saveBtn} disabled={submitting || !categoryId || !amount}>
@@ -515,6 +586,14 @@ function EntryModal({ categories, members, initialCategoryId, initialData, onSub
           </button>
         </div>
       </form>
+      <ConfirmDialog
+        open={confirmingDelete}
+        title="この予算を削除しますか？"
+        message={`¥${Number(initialData?.amount ?? 0).toLocaleString()} の予算を削除します。この操作は取り消せません。`}
+        confirmLabel="削除する"
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmingDelete(false)}
+      />
     </Modal>
   )
 }

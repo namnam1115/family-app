@@ -50,7 +50,7 @@
   font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 700;
-  background: var(--grad-primary);
+  background: var(--grad-text);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -2545,4 +2545,36 @@
   .headerTitle {
     font-size: 0.95rem;
   }
+}
+
+/* 年月ラベルは折り返すと読みにくいため 1 行に保ち、狭い端末では文字と余白を詰めて収める */
+.weekLabel {
+  min-width: 0;
+}
+
+.weekRangeBtn {
+  white-space: nowrap;
+}
+
+@media (max-width: 400px) {
+  .weekNav {
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+  .weekLabel {
+    gap: 0.25rem;
+  }
+  .weekRangeBtn {
+    font-size: 0.95rem;
+    letter-spacing: 0;
+    padding-inline: 0.25rem;
+  }
+  .todayBtn {
+    padding: 0 0.5rem;
+  }
+}
+
+.todayBtn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }

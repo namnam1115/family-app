@@ -50,7 +50,7 @@
   font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 700;
-  background: var(--grad-primary);
+  background: var(--grad-text);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -870,4 +870,15 @@
   .headerTitle {
     font-size: 0.95rem;
   }
+}
+
+.errorMsg {
+  font-size: 0.82rem;
+  color: var(--danger);
+}
+
+/* 独自の「×」クリアボタンがあるため、ブラウザ標準のクリアボタンは出さない（二重表示になる） */
+.searchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }

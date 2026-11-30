@@ -51,7 +51,7 @@
   font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 700;
-  background: var(--grad-primary);
+  background: var(--grad-text);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -367,7 +367,7 @@
 .statusTabs {
   display: flex;
   gap: 0.5rem;
-  padding: 0.25rem 1.25rem 0;
+  padding: 0.625rem 1.25rem 0;
   background: var(--glass);
   flex-shrink: 0;
 }
@@ -1213,7 +1213,7 @@
   }
 
   .statusTabs {
-    padding: 0.25rem 0.875rem 0;
+    padding: 0.5rem 0.875rem 0;
     gap: 0.375rem;
   }
 
@@ -2158,4 +2158,10 @@
   .headerTitle {
     font-size: 0.95rem;
   }
+}
+
+/* 独自の「×」クリアボタンがあるため、ブラウザ標準のクリアボタンは出さない（二重表示になる） */
+.searchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }

@@ -68,6 +68,8 @@
   --grad-primary: linear-gradient(135deg, #74699F 0%, #A66650 100%);
   --grad-primary-rev: linear-gradient(135deg, #A66650 0%, #74699F 100%);
   --grad-primary-soft: linear-gradient(135deg, #EFEBF5 0%, #F4E9E3 100%);
+  /* 見出しのグラデーション文字。ダークモードでは背景に沈まないよう明るい色に切り替える */
+  --grad-text: linear-gradient(135deg, #74699F 0%, #A66650 100%);
   --grad-bg: linear-gradient(180deg, #FBFAF8 0%, #F7F4F0 100%);
 
   /* === Display Font — Japanese serif warmth === */
@@ -155,6 +157,7 @@
     --glass-border: rgba(255, 255, 255, 0.07);
 
     --grad-primary-soft: linear-gradient(135deg, #2A2637 0%, #332720 100%);
+    --grad-text: linear-gradient(135deg, #C7BEE6 0%, #D69C84 100%);
     --grad-bg: linear-gradient(180deg, #141311 0%, #100F0D 100%);
 
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.40);

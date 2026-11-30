@@ -10,10 +10,22 @@ import { useAuth } from '../contexts/AuthContext'
 import BottomNav from '../components/BottomNav'
 import AddToShoppingListModal from '../components/AddToShoppingListModal'
 import LoadingSpinner from '../components/LoadingSpinner'
+import ErrorNotice from '../components/ErrorNotice'
+import ConfirmDialog from '../components/ConfirmDialog'
 import Modal from '../components/Modal'
 import VideoEmbed from '../components/VideoEmbed'
 import { getPlatform, getVideoEmbed, getYouTubeThumbnail } from '../utils/videoEmbed'
 import styles from './DishesPage.module.css'
+
+const SAVE_ERROR = '保存できませんでした。通信状況を確認してもう一度お試しください。'
+
+/** Supabase の結果に error があれば投げ、モーダル側でまとめて表示できるようにする */
+function throwIfError({ error }, label) {
+  if (error) {
+    console.error(`${label}エラー:`, error)
+    throw error
+  }
+}
 
 // ── ユーティリティ ────────────────────────────────────────
 
@@ -47,6 +59,7 @@ export default function DishesPage() {
   const [dishes, setDishes] = useState([])
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [showAdd, setShowAdd] = useState(false)
@@ -60,7 +73,7 @@ export default function DishesPage() {
   const fetchAll = useCallback(async () => {
     if (!familyMember?.family_id) return
     const fid = familyMember.family_id
-    const [{ data: d }, { data: c }] = await Promise.all([
+    const [{ data: d, error: dError }, { data: c, error: cError }] = await Promise.all([
       supabase
         .from('dishes')
         .select('*, category:dish_categories(id, name)')
@@ -73,6 +86,8 @@ export default function DishesPage() {
         .order('sort_order')
         .order('name'),
     ])
+    if (dError || cError) console.error('おかず取得エラー:', dError ?? cError)
+    setLoadError(!!(dError || cError))
     if (d) setDishes(d)
     if (c) setCategories(c)
     setLoading(false)
@@ -122,35 +137,35 @@ export default function DishesPage() {
   }, [familyMember?.family_id, fetchAll, fetchSingleDish])
 
   async function handleAddDish({ name, categoryId, url, imageUrl }) {
-    await supabase.from('dishes').insert({
+    throwIfError(await supabase.from('dishes').insert({
       family_id: familyMember.family_id,
       name: name.trim(),
       category_id: categoryId || null,
       url: url?.trim() || null,
       image_url: imageUrl?.trim() || null,
       added_by: familyMember.id,
-    })
+    }), 'おかず追加')
   }
 
   async function handleReview(id, { rating, review }) {
-    await supabase.from('dishes').update({
+    throwIfError(await supabase.from('dishes').update({
       cooked_at: new Date().toISOString(),
       rating: rating || null,
       review: review?.trim() || null,
-    }).eq('id', id)
+    }).eq('id', id), '作った記録')
   }
 
   async function handleEditDish(id, { name, categoryId, url, imageUrl }) {
-    await supabase.from('dishes').update({
+    throwIfError(await supabase.from('dishes').update({
       name: name.trim(),
       category_id: categoryId || null,
       url: url?.trim() || null,
       image_url: imageUrl?.trim() || null,
-    }).eq('id', id)
+    }).eq('id', id), 'おかず更新')
   }
 
   async function handleDelete(id) {
-    await supabase.from('dishes').delete().eq('id', id)
+    throwIfError(await supabase.from('dishes').delete().eq('id', id), 'おかず削除')
   }
 
   // TikTok等のサムネイルURLは時間が経つと無効になるため、
@@ -178,16 +193,19 @@ export default function DishesPage() {
   }
 
   async function handleAddCategory(name) {
-    await supabase.from('dish_categories').insert({
+    throwIfError(await supabase.from('dish_categories').insert({
       family_id: familyMember.family_id,
       name: name.trim(),
       sort_order: categories.length,
-    })
+    }), 'カテゴリ追加')
   }
 
   async function handleDeleteCategory(id) {
-    await supabase.from('dish_categories').delete().eq('id', id)
+    throwIfError(await supabase.from('dish_categories').delete().eq('id', id), 'カテゴリ削除')
+    if (categoryFilter === id) setCategoryFilter('all')
   }
+
+  const isFiltering = categoryFilter !== 'all' || !!searchQuery.trim()
 
   const filtered = dishes
     .filter(d => categoryFilter === 'all' || d.category_id === categoryFilter)
@@ -242,6 +260,19 @@ export default function DishesPage() {
       <main className={styles.main}>
         {loading ? (
           <LoadingSpinner inline />
+        ) : loadError ? (
+          <ErrorNotice onRetry={fetchAll} />
+        ) : filtered.length === 0 && isFiltering ? (
+          <div className={styles.empty}>
+            <span className={styles.emptyIcon}><IconDishes /></span>
+            <p>条件に合うおかずがありません</p>
+            <button
+              className={styles.emptyBtn}
+              onClick={() => { setCategoryFilter('all'); setSearchQuery('') }}
+            >
+              絞り込みを解除
+            </button>
+          </div>
         ) : filtered.length === 0 ? (
           <div className={styles.empty}>
             <span className={styles.emptyIcon}><IconDishes /></span>
@@ -422,13 +453,19 @@ function AddDishModal({ categories, onSubmit, onClose }) {
   const [fetchingThumb, setFetchingThumb] = useState(false)
   const [thumbAutoFetched, setThumbAutoFetched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
   const debounceRef = useRef(null)
 
   async function handleSubmit(e) {
     e.preventDefault()
     if (!name.trim()) return
     setSubmitting(true)
-    await onSubmit({ name, categoryId, url, imageUrl })
+    setError('')
+    try {
+      await onSubmit({ name, categoryId, url, imageUrl })
+    } catch {
+      setError(SAVE_ERROR)
+    }
     setSubmitting(false)
   }
 
@@ -546,6 +583,7 @@ function AddDishModal({ categories, onSubmit, onClose }) {
             />
           </div>
         )}
+        {error && <p className={styles.errorMsg} role="alert">{error}</p>}
         <div className={styles.formBtns}>
           <button type="button" className={styles.cancelBtn} onClick={onClose}>キャンセル</button>
           <button type="submit" className={styles.saveBtn} disabled={submitting || !name.trim()}>
@@ -563,11 +601,17 @@ function ReviewModal({ dish, onSubmit, onClose }) {
   const [rating, setRating] = useState(0)
   const [review, setReview] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
 
   async function handleSubmit(e) {
     e.preventDefault()
     setSubmitting(true)
-    await onSubmit({ rating, review })
+    setError('')
+    try {
+      await onSubmit({ rating, review })
+    } catch {
+      setError(SAVE_ERROR)
+    }
     setSubmitting(false)
   }
 
@@ -604,6 +648,7 @@ function ReviewModal({ dish, onSubmit, onClose }) {
             rows={3}
           />
         </label>
+        {error && <p className={styles.errorMsg} role="alert">{error}</p>}
         <div className={styles.formBtns}>
           <button type="button" className={styles.cancelBtn} onClick={onClose}>キャンセル</button>
           <button type="submit" className={styles.saveBtn} disabled={submitting}>
@@ -625,6 +670,7 @@ function EditDishModal({ dish, categories, onSubmit, onDelete, onClose }) {
   const [fetchingThumb, setFetchingThumb] = useState(false)
   const [thumbAutoFetched, setThumbAutoFetched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const debounceRef = useRef(null)
 
@@ -632,7 +678,12 @@ function EditDishModal({ dish, categories, onSubmit, onDelete, onClose }) {
     e.preventDefault()
     if (!name.trim()) return
     setSubmitting(true)
-    await onSubmit({ name, categoryId, url, imageUrl })
+    setError('')
+    try {
+      await onSubmit({ name, categoryId, url, imageUrl })
+    } catch {
+      setError(SAVE_ERROR)
+    }
     setSubmitting(false)
   }
 
@@ -726,6 +777,7 @@ function EditDishModal({ dish, categories, onSubmit, onDelete, onClose }) {
             />
           </div>
         )}
+        {error && <p className={styles.errorMsg} role="alert">{error}</p>}
         <div className={styles.formBtns}>
           <button type="button" className={styles.cancelBtn} onClick={onClose}>キャンセル</button>
           <button type="submit" className={styles.saveBtn} disabled={submitting || !name.trim()}>
@@ -740,7 +792,23 @@ function EditDishModal({ dish, categories, onSubmit, onDelete, onClose }) {
           <p className={styles.deleteConfirmText}>本当に削除しますか？</p>
           <div className={styles.formBtns}>
             <button className={styles.cancelBtn} onClick={() => setConfirmDelete(false)}>キャンセル</button>
-            <button className={styles.deleteDangerBtn} onClick={onDelete}>削除する</button>
+            <button
+              className={styles.deleteDangerBtn}
+              disabled={submitting}
+              onClick={async () => {
+                setSubmitting(true)
+                setError('')
+                try {
+                  await onDelete()
+                } catch {
+                  setError('削除できませんでした。通信状況を確認してもう一度お試しください。')
+                  setConfirmDelete(false)
+                }
+                setSubmitting(false)
+              }}
+            >
+              削除する
+            </button>
           </div>
         </div>
       ) : (
@@ -757,14 +825,31 @@ function EditDishModal({ dish, categories, onSubmit, onDelete, onClose }) {
 function ManageCategoriesModal({ categories, onAdd, onDelete, onClose }) {
   const [newName, setNewName] = useState('')
   const [adding, setAdding] = useState(false)
+  const [error, setError] = useState('')
+  const [confirmTarget, setConfirmTarget] = useState(null)
 
   async function handleAdd(e) {
     e.preventDefault()
     if (!newName.trim()) return
     setAdding(true)
-    await onAdd(newName)
-    setNewName('')
+    setError('')
+    try {
+      await onAdd(newName)
+      setNewName('')
+    } catch {
+      setError('カテゴリを追加できませんでした。もう一度お試しください。')
+    }
     setAdding(false)
+  }
+
+  async function handleDelete(cat) {
+    setConfirmTarget(null)
+    setError('')
+    try {
+      await onDelete(cat.id)
+    } catch {
+      setError(`「${cat.name}」を削除できませんでした。もう一度お試しください。`)
+    }
   }
 
   return (
@@ -776,7 +861,7 @@ function ManageCategoriesModal({ categories, onAdd, onDelete, onClose }) {
               <span className={styles.categoryItemName}>{cat.name}</span>
               <button
                 className={styles.categoryDeleteBtn}
-                onClick={() => onDelete(cat.id)}
+                onClick={() => setConfirmTarget(cat)}
                 aria-label={`${cat.name}を削除`}
               >×</button>
             </li>
@@ -801,8 +886,18 @@ function ManageCategoriesModal({ categories, onAdd, onDelete, onClose }) {
           追加
         </button>
       </form>
+      {error && <p className={styles.errorMsg} role="alert">{error}</p>}
 
       <button className={styles.cancelBtn} onClick={onClose}>閉じる</button>
+
+      <ConfirmDialog
+        open={!!confirmTarget}
+        title={`「${confirmTarget?.name ?? ''}」を削除しますか？`}
+        message="このカテゴリのおかずは削除されず、「カテゴリなし」になります。"
+        confirmLabel="削除する"
+        onConfirm={() => handleDelete(confirmTarget)}
+        onCancel={() => setConfirmTarget(null)}
+      />
     </Modal>
   )
 }

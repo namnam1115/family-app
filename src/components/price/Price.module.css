@@ -212,7 +212,7 @@
 }
 
 .comparePriceBest {
-  background: var(--grad-primary);
+  background: var(--grad-text);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;

@@ -24,7 +24,7 @@
   font-weight: 700;
   color: var(--gray-900);
   letter-spacing: 0.01em;
-  background: var(--grad-primary);
+  background: var(--grad-text);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;

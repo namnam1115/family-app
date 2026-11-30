@@ -246,7 +246,7 @@ export default function PricePage() {
               aria-label="商品名・メモで検索"
             />
             {searchQuery && (
-              <button className={styles.searchClear} onClick={() => setSearchQuery('')} aria-label="クリア">×</button>
+              <button className={styles.searchClear} onClick={() => setSearchQuery('')} aria-label="検索をクリア">×</button>
             )}
           </div>
           <div className={styles.categoryChips}>

@@ -1,9 +1,7 @@
 /* 日本地図を上下スワイプで開閉するパネル */
 
+/* 置き場所（旅行一覧の地図枠）が背景を持つので、パネル自体は透明にして閉じたときに帯が残らないようにする */
 .panel {
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
-  border-bottom: 1px solid var(--glass-border);
   flex-shrink: 0;
 }
 
