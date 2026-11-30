@@ -97,7 +97,9 @@ export default function PricePage() {
     products.sort((a, b) => (comparisons[b]?.latest ?? '').localeCompare(comparisons[a]?.latest ?? ''))
   }
 
-  async function handleUpsert({ storeName, productName, price, note, category, icon, quantity, unit }) {
+  // itemId を渡すと、その行の店舗を storeName へ付け替えて更新する（店舗の選び間違いの修正）
+  async function handleUpsert({ storeName, productName, price, note, category, icon, quantity, unit, itemId }) {
+    const existing = itemId ? items.find(i => i.id === itemId) : rowsByProduct[productName]?.[storeName]
     const payload = {
       family_id: familyMember.family_id,
       store_name: storeName,
@@ -113,15 +115,17 @@ export default function PricePage() {
     // 内容量を扱わない入力（一覧表のセル）では既存の内容量を残す。
     // 空欄のまま（消す対象もない）なら列自体を送らず、マイグレーション 036 適用前でも保存できるようにする
     const qty = quantity !== undefined && quantity !== '' ? Number(quantity) : null
-    if (qty > 0 || (quantity !== undefined && rowsByProduct[productName]?.[storeName]?.quantity != null)) {
+    if (qty > 0 || (quantity !== undefined && existing?.quantity != null)) {
       payload.quantity = qty > 0 ? qty : null
       payload.unit = qty > 0 ? unit : null
     }
 
-    const { error } = await supabase.from('price_items').upsert(
-      payload,
-      { onConflict: 'family_id,store_name,product_name' }
-    )
+    const { error } = itemId
+      ? await supabase.from('price_items').update(payload).eq('id', itemId).eq('family_id', familyMember.family_id)
+      : await supabase.from('price_items').upsert(
+        payload,
+        { onConflict: 'family_id,store_name,product_name' }
+      )
     if (error) {
       console.error('価格保存エラー:', error)
       return error
