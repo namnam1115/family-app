@@ -4,11 +4,16 @@ import { SHIFT_COLORS, eventColor, masterId, toDateStr, isEventOnDay } from '../
 import EventChip, { ShiftBlock } from './EventChip'
 import styles from './Schedule.module.css'
 
-const MONTH_DATE_ROW_H = 28
+// セル内の高さ配分（CSS の .monthCell / .eventChipCompact と揃える）
+const MONTH_DATE_ROW_H = 27
 
-const MONTH_CHIP_H = 16
+const MONTH_CHIP_H = 17
 
 const MONTH_BAND_H = 16
+
+const MONTH_OVERFLOW_H = 14
+
+const MONTH_CELL_PAD_B = 2
 
 const MONTH_MAX_CHIPS_CAP = 5
 
@@ -33,7 +38,7 @@ function assignBandLanes(bands) {
   return sorted
 }
 
-export default function MonthView({ grid, events, memberColorMap, baseDate, todayStr, unreadMap = {}, pollDates = {}, onPollClick, onDayClick, onEventClick, onOverflowClick, nurseMode, shiftDraft }) {
+export default function MonthView({ grid, events, memberColorMap, baseDate, todayStr, unreadMap = {}, pollDates = {}, onPollClick, onDayClick, onEventClick, onOverflowClick, nurseMode, shiftDraft, selectedDateStr }) {
   const DAY_LABELS = ['月', '火', '水', '木', '金', '土', '日']
   const currentMonth = baseDate.getMonth()
   const currentYear = baseDate.getFullYear()
@@ -68,9 +73,11 @@ export default function MonthView({ grid, events, memberColorMap, baseDate, toda
     const dayShifts = events.filter(e => e.shift_type && isEventOnDay(e, date))
 
     // 帯レーン分を差し引いた残り高さから件数を算出
-    const avail = weekH - MONTH_DATE_ROW_H - bandLaneCount * MONTH_BAND_H - (dayShifts.length ? MONTH_BAND_H : 0)
-    const cap = weekH > 0 ? Math.max(1, Math.min(MONTH_MAX_CHIPS_CAP, Math.floor(avail / MONTH_CHIP_H))) : 2
-    const visibleEvents = dayEvents.slice(0, cap)
+    const avail = weekH - MONTH_DATE_ROW_H - MONTH_CELL_PAD_B - bandLaneCount * MONTH_CHIP_H - (dayShifts.length ? MONTH_BAND_H : 0)
+    const fit = n => Math.max(1, Math.min(MONTH_MAX_CHIPS_CAP, Math.floor(n / MONTH_CHIP_H)))
+    const cap = weekH > 0 ? fit(avail + 1) : 2
+    // 溢れるときは「+N件」の行の分だけチップを減らす
+    const visibleEvents = dayEvents.slice(0, dayEvents.length > cap ? (weekH > 0 ? fit(avail - MONTH_OVERFLOW_H) : 1) : cap)
     const overflow = dayEvents.length - visibleEvents.length
 
     const hasPoll = pollDates[dateStr]?.length > 0
@@ -89,7 +96,7 @@ export default function MonthView({ grid, events, memberColorMap, baseDate, toda
         )}
         <div className={styles.monthEventList}>
           {visibleEvents.map(ev => (
-            <EventChip key={ev.id} event={ev} color={eventColor(ev, memberColorMap)} compact showTime={!ev.all_day} unread={unreadMap[masterId(ev)]} onClick={e => { e.stopPropagation(); onEventClick?.(ev) }} />
+            <EventChip key={ev.id} event={ev} color={eventColor(ev, memberColorMap)} compact solid={ev.all_day} showTime={!ev.all_day} unread={unreadMap[masterId(ev)]} onClick={e => { e.stopPropagation(); onEventClick?.(ev) }} />
           ))}
           {overflow > 0 && (
             <button type="button" className={styles.monthOverflow} onClick={e => { e.stopPropagation(); onOverflowClick?.(dateStr) }}>
@@ -175,9 +182,10 @@ export default function MonthView({ grid, events, memberColorMap, baseDate, toda
                   return (
                     <div
                       key={dateStr}
-                      className={`${styles.monthCell} ${isToday ? styles.monthCellToday : ''} ${!isCurrentMonth ? styles.monthCellOtherMonth : ''}`}
+                      className={`${styles.monthCell} ${isToday ? styles.monthCellToday : ''} ${!isCurrentMonth ? styles.monthCellOtherMonth : ''} ${dateStr === selectedDateStr ? styles.monthCellSelected : ''}`}
                       role="button"
                       tabIndex={0}
+                      aria-pressed={dateStr === selectedDateStr}
                       aria-label={`${date.getMonth() + 1}月${date.getDate()}日${holiday ? ` ${holiday}` : ''}`}
                       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDayClick(dateStr) } }}
                       onClick={() => onDayClick(dateStr)}
